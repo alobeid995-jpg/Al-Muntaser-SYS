@@ -77,19 +77,19 @@ service cloud.firestore {
     }
     match /students/{id} {
       allow read: if active();
-      allow create: if isStaff() && request.resource.data.deleted == false;
+      allow create: if isDev() || (isStaff() && request.resource.data.deleted == false);
       allow update: if isDev() || (isStaff() && notPendingDeleted());
       allow delete: if isDev();
     }
     match /teachers/{id} {
       allow read: if active();
-      allow create: if canManage() && request.resource.data.deleted == false;
+      allow create: if isDev() || (canManage() && request.resource.data.deleted == false);
       allow update: if isDev() || (canManage() && notPendingDeleted());
       allow delete: if isDev();
     }
     match /employees/{id} {
       allow read: if active();
-      allow create: if canManage() && request.resource.data.deleted == false;
+      allow create: if isDev() || (canManage() && request.resource.data.deleted == false);
       allow update: if isDev() || (canManage() && notPendingDeleted());
       allow delete: if isDev();
     }

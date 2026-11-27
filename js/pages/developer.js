@@ -250,7 +250,8 @@ async function writeAll(entries, log, label) {
   for (let i = 0; i < entries.length; i += 450) {
     const batch = writeBatch(db);
     entries.slice(i, i + 450).forEach(([path, data]) => batch.set(doc(db, ...path.split("/")), data));
-    await batch.commit();
+    try { await batch.commit(); }
+    catch (e) { log(`✗ ${label || ""}: ${errorText(e)}`); e.message = `${label || ""}: ${e.message}`; throw e; }
   }
   if (label) log(`✓ ${label}: ${entries.length}`);
 }
@@ -258,7 +259,7 @@ const strip = ({ id, ...rest }) => rest;
 
 async function runImport(data, log) {
   if (data.format === "al-muntaser-backup-1") {        // استعادة نسخة احتياطية من هذا النظام
-    for (const c of COLLECTIONS) await writeAll((data[c] || []).map((x) => [`${c}/${x.id}`, strip(x)]), log, c);
+    for (const c of COLLECTIONS) await writeAll((data[c] || []).filter((x) => !(c === "settings" && x.id === "bootstrap")).map((x) => [`${c}/${x.id}`, strip(x)]), log, c);
   } else if (data.version === 1) {                      // بيانات المنظومة القديمة (school.db)
     const secGrade = Object.fromEntries(data.sections.map((s) => [s.id, s.grade]));
     await writeAll([["settings/school", { ...data.settings, locked: false }]], log, "الإعدادات");
