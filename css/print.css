@@ -1,0 +1,45 @@
+/* 
+   Print stylesheet for official student certificates, academic transcripts, and reports.
+*/
+@media print {
+  body {
+    background-color: #FFFFFF !important;
+    color: #000000 !important;
+    font-size: 12pt;
+    margin: 0;
+    padding: 0;
+  }
+
+  .sidebar, .top-bar, .btn, .no-print, .toast-container, .modal-overlay {
+    display: none !important;
+  }
+
+  .main-wrapper {
+    margin-right: 0 !important;
+    width: 100% !important;
+  }
+
+  .content-container {
+    padding: 0 !important;
+  }
+
+  .certificate-paper {
+    border: 3px double #1E3A8A !important;
+    padding: 2.5cm 2cm !important;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+    page-break-after: always;
+    width: 100% !important;
+  }
+
+  .table th {
+    background-color: #1E3A8A !important;
+    color: #FFFFFF !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .table td, .table th {
+    border: 1px solid #333333 !important;
+  }
+}

@@ -1,0 +1,8 @@
+# لا تُرفع بيانات الطلاب أو النسخ الاحتياطية إلى GitHub أبداً
+*.db
+*.json
+!package.json
+*.xlsx
+*.xls
+*.csv
+.DS_Store

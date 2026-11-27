@@ -1,0 +1,134 @@
+rules_version = '2';
+// قواعد حماية منظومة مدرسة المعتصم
+// - لا أحد يقرأ أي بيانات بدون تسجيل دخول بحساب مفعّل
+// - المطوّر: كل الصلاحيات، وهو وحده من يحذف نهائياً
+// - مدير المدرسة: كل الصلاحيات الإدارية، لكن "الحذف" عنده يضع السجل بانتظار موافقة المطوّر
+// - الموظف الإداري: الطلاب والحضور والجدول
+// - المعلم: الحضور والعلامات للشعب والمواد المكلف بها فقط
+// - عند إقفال الفصل: العلامات والحضور للقراءة فقط (إلا للمطوّر)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function userPath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function me() { return get(userPath()).data; }
+    function active() { return signedIn() && exists(userPath()) && me().active == true; }
+    function role() { return me().role; }
+    function isDev() { return active() && role() == 'developer'; }
+    function isPrincipal() { return active() && role() == 'principal'; }
+    function canManage() { return isDev() || isPrincipal(); }
+    function isStaff() { return active() && role() in ['developer', 'principal', 'admin_staff']; }
+    function isTeacher() { return active() && role() == 'teacher'; }
+    function bootstrapped() { return exists(/databases/$(database)/documents/settings/bootstrap); }
+    function locked() {
+      return exists(/databases/$(database)/documents/settings/school)
+        && get(/databases/$(database)/documents/settings/school).data.get('locked', false) == true;
+    }
+    // السجل "المحذوف" بانتظار موافقة المطوّر لا يعدّله غير المطوّر
+    function notPendingDeleted() { return resource.data.get('deleted', false) != true; }
+    function marksOpen() { return isDev() || !locked(); }
+
+    // ------------------------------------------------ الإعداد الأول (مرة واحدة)
+    match /settings/bootstrap {
+      allow get: if true;
+      allow create: if signedIn() && !bootstrapped()
+        && request.resource.data.by == request.auth.uid
+        && getAfter(userPath()).data.role == 'developer';
+      allow update, delete: if false;
+    }
+    match /settings/school {
+      allow read: if active();
+      allow create, update: if canManage();
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------ الحسابات
+    match /logins/{username} {
+      allow get: if true;          // لتحويل اسم المستخدم إلى حساب الدخول
+      allow list: if false;
+      allow create: if canManage()
+        || (signedIn() && !bootstrapped() && request.resource.data.uid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/settings/bootstrap).data.by == request.auth.uid);
+      allow update: if canManage();
+      allow delete: if isDev();
+    }
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isStaff());
+      allow list: if canManage();
+      allow create: if isDev()
+        || (isPrincipal() && request.resource.data.role != 'developer')
+        || (signedIn() && request.auth.uid == uid && !bootstrapped() && request.resource.data.role == 'developer'
+            && getAfter(/databases/$(database)/documents/settings/bootstrap).data.by == request.auth.uid);
+      allow update: if isDev()
+        || (isPrincipal() && resource.data.role != 'developer' && request.resource.data.role != 'developer');
+      allow delete: if isDev();
+    }
+
+    // ------------------------------------------------ البيانات الأساسية
+    match /sections/{id} {
+      allow read: if active();
+      allow create, update: if canManage();
+      allow delete: if isDev();
+    }
+    match /subjects/{id} {
+      allow read: if active();
+      allow create, update: if canManage();
+      allow delete: if isDev();
+    }
+    match /students/{id} {
+      allow read: if active();
+      allow create: if isStaff() && request.resource.data.deleted == false;
+      allow update: if isDev() || (isStaff() && notPendingDeleted());
+      allow delete: if isDev();
+    }
+    match /teachers/{id} {
+      allow read: if active();
+      allow create: if canManage() && request.resource.data.deleted == false;
+      allow update: if isDev() || (canManage() && notPendingDeleted());
+      allow delete: if isDev();
+    }
+    match /employees/{id} {
+      allow read: if active();
+      allow create: if canManage() && request.resource.data.deleted == false;
+      allow update: if isDev() || (canManage() && notPendingDeleted());
+      allow delete: if isDev();
+    }
+    match /assignments/{id} {
+      allow read: if active();
+      allow write: if canManage();
+    }
+    match /timetables/{sectionId} {
+      allow read: if active();
+      allow create, update: if isStaff();
+      allow delete: if isDev();
+    }
+
+    // ------------------------------------------------ الحضور والعلامات
+    match /attendance/{id} {
+      allow read: if active();
+      allow create, update: if marksOpen()
+        && id == request.resource.data.date + '__' + request.resource.data.sectionId
+        && (isStaff() || (isTeacher() && request.resource.data.sectionId in me().get('sections', [])));
+      allow delete: if isDev();
+    }
+    match /grades/{id} {
+      allow read: if active();
+      allow create, update: if marksOpen()
+        && id == request.resource.data.sectionId + '__' + request.resource.data.subjectId
+        && (isStaff() || (isTeacher() && id in me().get('pairs', [])));
+      allow delete: if isDev();
+    }
+
+    // ------------------------------------------------ سجل العمليات
+    match /audit/{id} {
+      allow read: if canManage();
+      allow create: if active() && request.resource.data.uid == request.auth.uid && request.resource.data.undone == false;
+      allow update, delete: if isDev();
+    }
+
+    // أي شيء آخر ممنوع
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
