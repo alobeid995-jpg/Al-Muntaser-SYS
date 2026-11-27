@@ -91,19 +91,113 @@
 .cert-result { margin: 1rem 0; padding: .8rem; background: var(--primary-light); border-radius: 6px; text-align: center; font-size: 1.05rem; }
 .cert-sign { display: flex; justify-content: space-around; margin-top: 2.5rem; text-align: center; }
 
-/* الجوال */
+/* ==================== الهاتف: واجهة كتطبيق ==================== */
+.bottom-nav, .appbar-logo, .appbar-title { display: none; }
+.install-steps { padding-right: 1.2rem; line-height: 2; }
 @media (max-width: 760px) {
-  .sidebar { width: 260px; transform: translateX(100%); }
-  .sidebar.open { transform: translateX(0); }
-  .sidebar .sidebar-title, .sidebar .nav-text, .sidebar .sidebar-footer { display: block; }
-  .sidebar .nav-item { justify-content: flex-start; }
-  .main-wrapper { margin-right: 0 !important; }
-  .menu-toggle { display: inline-flex; }
-  .user-info { display: none; }
-  .content-container { padding: 1rem !important; }
-  .grid-2 { grid-template-columns: 1fr; }
+  html { -webkit-tap-highlight-color: transparent; }
+  body { background: #EEF2F7; }
+  .sidebar { display: none !important; }
+  .main-wrapper { margin-right: 0 !important; padding-bottom: calc(70px + env(safe-area-inset-bottom)); min-width: 0; width: 100%; }
+  .period-body { min-width: 0; flex: 1; }
+  input, select, textarea, .form-control, .form-select { font-size: 16px !important; } /* يمنع التكبير التلقائي في iPhone */
+
+  /* الشريط العلوي */
+  .top-bar { position: sticky; top: 0; z-index: 40; background: var(--primary); color: #fff; padding: calc(.55rem + env(safe-area-inset-top)) .9rem .55rem; min-height: 56px; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+  .top-bar-left .user-profile-badge { display: none; }
+  .top-bar .logout-btn { display: none; }
+  .appbar-logo { display: block; width: 34px; height: 34px; border-radius: 50%; }
+  .appbar-title { display: block; font-size: 1.05rem; font-weight: 700; margin: 0; color: #fff; }
+  .top-bar-right { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+  #lock-badge .badge { font-size: .65rem; }
+
+  /* الشريط السفلي */
+  .bottom-nav { display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 60; background: #fff; border-top: 1px solid var(--border-color);
+    padding: .3rem .2rem calc(.3rem + env(safe-area-inset-bottom)); box-shadow: 0 -4px 14px rgba(15,23,42,.08); }
+  .bn-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: .1rem; padding: .35rem 0; border: 0; background: none;
+    color: var(--text-muted); text-decoration: none; font-family: inherit; font-size: .7rem; font-weight: 600; border-radius: 12px; cursor: pointer; }
+  .bn-icon { font-size: 1.35rem; line-height: 1.2; filter: grayscale(.6); }
+  .bn-item.active { color: var(--primary); background: var(--primary-light); }
+  .bn-item.active .bn-icon { filter: none; transform: scale(1.08); }
+
+  /* ورقة "المزيد" */
+  .sheet-overlay { position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 200; display: flex; align-items: flex-end; animation: fadeIn .15s; }
+  .sheet { background: #fff; width: 100%; border-radius: 20px 20px 0 0; padding: .6rem 1rem calc(1rem + env(safe-area-inset-bottom)); animation: sheetUp .22s ease-out; max-height: 85vh; overflow-y: auto; }
+  .sheet-handle { width: 42px; height: 5px; border-radius: 3px; background: #CBD5E1; margin: 0 auto .8rem; }
+  .sheet-user { display: flex; align-items: center; gap: .75rem; padding-bottom: .8rem; border-bottom: 1px solid var(--border-color); margin-bottom: .8rem; }
+  .sheet-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin-bottom: 1rem; }
+  .sheet-item { display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .85rem .3rem; border-radius: 14px; background: var(--bg-main);
+    color: var(--text-main); text-decoration: none; font-size: .8rem; font-weight: 600; text-align: center; }
+  .sheet-item span { font-size: 1.6rem; }
+  @keyframes sheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* المحتوى */
+  .content-container { padding: .9rem .75rem !important; }
+  .page-header { margin-bottom: .8rem; }
+  .page-title { font-size: 1.2rem !important; }
+  .page-subtitle { font-size: .8rem; }
+  .page-header { flex-direction: column; align-items: stretch; }
+  .page-header > * { min-width: 0; max-width: 100%; }
+  .page-header .actions-row { flex-wrap: nowrap; overflow-x: auto; width: 100%; min-width: 0; padding-bottom: .2rem; scrollbar-width: none; }
+  .content-container, .card, .filters { min-width: 0; max-width: 100%; }
+  html, body { overflow-x: hidden; }
+  .page-header .actions-row .btn { white-space: nowrap; flex: 0 0 auto; }
+  .card { padding: 1rem !important; border-radius: 16px; margin-bottom: .9rem; }
+  .card-header { flex-wrap: wrap; gap: .4rem; }
+  .stats-grid { grid-template-columns: 1fr 1fr !important; gap: .6rem; }
+  .stat-card { padding: .9rem !important; }
+  .stat-value { font-size: 1.5rem !important; }
+  .grid-2, .form-grid { grid-template-columns: 1fr; }
+  .filters > * { flex: 1 1 100%; }
+  .btn { min-height: 40px; }
   .att-summary { grid-template-columns: repeat(3, 1fr); }
   .cert-info { grid-template-columns: 1fr; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; }
+
+  /* الجداول تصبح بطاقات */
+  .table-responsive { overflow: visible; max-height: none !important; }
+  table.table.has-head thead { display: none; }
+  table.table.has-head, table.table.has-head tbody { display: block; width: 100%; }
+  table.table.has-head tr { display: block; background: #fff; border: 1px solid var(--border-color); border-radius: 14px; padding: .55rem .8rem; margin-bottom: .6rem; box-shadow: var(--shadow-sm); }
+  table.table.has-head td { display: flex; justify-content: space-between; align-items: center; gap: .8rem; border: 0 !important; padding: .32rem 0 !important; text-align: left; }
+  table.table.has-head td[dir="ltr"] { direction: rtl; }
+  table.table.has-head td::before { content: attr(data-label); font-weight: 700; color: var(--text-muted); font-size: .78rem; text-align: right; flex: 0 0 auto; max-width: 45%; }
+  table.table.has-head td[data-label=""]::before, table.table.has-head td[data-label="#"]::before { display: none; }
+  table.table.has-head td[data-label="#"] { display: none; }
+  table.table.has-head td[data-label=""] { justify-content: flex-end; flex-wrap: wrap; }
+  table.table.has-head td > b:only-child { font-size: 1rem; }
+  table.table tr.row-error { border-color: #FECACA; background: #FEF2F2; }
+  table.table tr.row-warn { border-color: #FDE68A; background: #FFFBEB; }
+  table.table:not(.has-head) td { padding: .5rem .3rem; }
+  .status-group { justify-content: flex-end; }
+  .status-pill span { padding: .45rem .75rem; font-size: .85rem; }
+  .excuse { min-width: 0; width: 100%; }
+  .grades-table input.score { width: 84px; padding: .5rem; }
+  .nowrap { white-space: normal; }
+
+  /* النوافذ تصبح ورقة من الأسفل */
+  .modal-overlay.active { align-items: flex-end; padding: 0; }
+  .modal-content { max-width: 100% !important; width: 100%; border-radius: 20px 20px 0 0; max-height: 92vh; animation: sheetUp .22s ease-out; }
+  .modal-footer { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+  .modal-footer .btn { flex: 1; }
+
+  /* الجدول المدرسي حسب اليوم */
+  .day-chips { display: flex; gap: .4rem; overflow-x: auto; margin-bottom: .8rem; }
+  .day-chip { flex: 1 0 auto; border: 1px solid var(--border-color); background: #fff; border-radius: 999px; padding: .45rem .8rem; font-family: inherit; font-weight: 700; color: var(--text-muted); }
+  .day-chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .period-row { display: flex; gap: .8rem; align-items: center; padding: .65rem; border-radius: 12px; background: var(--bg-main); margin-bottom: .45rem; }
+  .period-row.has { background: var(--secondary-light); border-right: 4px solid var(--secondary); }
+  .period-time { display: flex; flex-direction: column; align-items: center; min-width: 48px; color: var(--primary); }
+  .period-time b { font-size: 1.2rem; }
+  .period-time small { font-size: .7rem; color: var(--text-muted); }
+  .break-row { text-align: center; color: var(--text-muted); font-size: .8rem; margin: .2rem 0 .6rem; }
+
+  .toast-container { bottom: calc(80px + env(safe-area-inset-bottom)) !important; left: .75rem !important; right: .75rem !important; }
+  .toast { min-width: 0 !important; }
+  .login-page { padding: 1rem; align-items: flex-start; padding-top: calc(2rem + env(safe-area-inset-top)); }
+  .certificate-paper { padding: 1rem; }
+  .cert-head { flex-direction: column; text-align: center; }
 }
 @media print { .certificate-paper { border-radius: 0; } }
 

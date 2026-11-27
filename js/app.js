@@ -7,6 +7,10 @@ import {
 import { state, esc, ROLES, SCHOOL, isDev, canManage, isStaff, toast, errorText, loadSettings, nowText, invalidate, reportError } from "./core.js";
 
 window.addEventListener("error", (e) => reportError(e.error || e.message, "خطأ في الصفحة"));
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); window.__installPrompt = e; });
+const isMobile = () => window.matchMedia("(max-width: 760px)").matches;
+// ترتيب الأزرار في الشريط السفلي على الهاتف
+const BOTTOM_ORDER = ["dashboard", "attendance", "grades", "students", "timetable"];
 window.addEventListener("unhandledrejection", (e) => reportError(e.reason, "عملية لم تكتمل"));
 
 const root = document.getElementById("root");
@@ -128,7 +132,8 @@ function renderShell() {
     <div class="main-wrapper">
       <header class="top-bar">
         <div class="top-bar-right">
-          <button class="btn btn-outline btn-sm menu-toggle" id="menu-toggle">☰</button>
+          <img src="img/icon-192.png" class="appbar-logo" alt="">
+          <h1 class="appbar-title" id="appbar-title"></h1>
           <span id="lock-badge"></span>
         </div>
         <div class="top-bar-left">
@@ -141,10 +146,59 @@ function renderShell() {
       </header>
       <main class="content-container" id="page"></main>
     </div>
+    <nav class="bottom-nav" id="bottom-nav">
+      ${bottomItems().main.map((x) => `<a href="#/${x.id}" class="bn-item" data-page="${x.id}"><span class="bn-icon">${x.icon}</span><span class="bn-label">${shortLabel(x)}</span></a>`).join("")}
+      <button class="bn-item" id="bn-more" type="button"><span class="bn-icon">☰</span><span class="bn-label">المزيد</span></button>
+    </nav>
   </div>`;
+  document.getElementById("bn-more").onclick = openMoreSheet;
   document.getElementById("logout-btn").onclick = () => signOut(auth);
-  document.getElementById("menu-toggle").onclick = () => document.getElementById("sidebar").classList.toggle("open");
   updateLockBadge();
+  watchTables();
+}
+
+const SHORT = { dashboard: "الرئيسية", students: "الطلاب", attendance: "الحضور", grades: "العلامات", timetable: "الجدول" };
+const shortLabel = (x) => SHORT[x.id] || x.label;
+function bottomItems() {
+  const visible = PAGES.filter((x) => x.show());
+  const main = BOTTOM_ORDER.map((id) => visible.find((x) => x.id === id)).filter(Boolean).slice(0, 4);
+  return { main, more: visible.filter((x) => !main.includes(x)) };
+}
+function openMoreSheet() {
+  const p = state.profile;
+  const sheet = document.createElement("div");
+  sheet.className = "sheet-overlay";
+  sheet.innerHTML = `<div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-user"><div class="user-avatar">${esc((p.fullName || "?").trim().charAt(0))}</div>
+      <div><b>${esc(p.fullName)}</b><br><small>${esc(p.roleLabel || ROLES[p.role] || "")}</small></div></div>
+    <div class="sheet-grid">${bottomItems().more.map((x) => `<a href="#/${x.id}" class="sheet-item"><span>${x.icon}</span>${x.label}</a>`).join("")}
+      ${isStandalone() ? "" : `<a href="#/account" class="sheet-item"><span>📲</span>تثبيت التطبيق</a>`}</div>
+    <button class="btn btn-block logout-btn" id="sheet-logout">🚪 تسجيل الخروج</button></div>`;
+  const close = () => sheet.remove();
+  sheet.addEventListener("click", (e) => { if (e.target === sheet || e.target.closest("a")) close(); });
+  sheet.querySelector("#sheet-logout").onclick = () => { close(); signOut(auth); };
+  document.body.appendChild(sheet);
+}
+export const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+// على الهاتف: كل جدول يتحول إلى بطاقات، وكل خانة تأخذ عنوان عمودها
+function labelTables(root) {
+  root.querySelectorAll("table.table").forEach((t) => {
+    const heads = [...t.querySelectorAll("thead th")].map((th) => th.textContent.replace(/\s+/g, " ").trim());
+    t.classList.toggle("has-head", heads.length > 0);
+    t.querySelectorAll("tbody tr").forEach((tr) => [...tr.children].forEach((td, i) => {
+      if (!td.hasAttribute("data-label")) td.setAttribute("data-label", heads[i] || "");
+    }));
+  });
+}
+let tableObserver;
+function watchTables() {
+  const page = document.getElementById("page");
+  tableObserver?.disconnect();
+  let pending = false;
+  tableObserver = new MutationObserver(() => { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; labelTables(document.body); }); });
+  tableObserver.observe(document.body, { childList: true, subtree: true });
 }
 
 export function updateLockBadge() {
@@ -170,7 +224,12 @@ async function route() {
   if (!state.profile) return;
   const [name, ...args] = (location.hash.replace(/^#\/?/, "") || "dashboard").split("/");
   const page = PAGES.find((p) => p.id === name && p.show()) ? name : "dashboard";
-  document.querySelectorAll(".nav-item").forEach((a) => a.classList.toggle("active", a.dataset.page === page));
+  document.querySelectorAll(".nav-item, .bn-item").forEach((a) => a.classList.toggle("active", a.dataset.page === page));
+  const more = document.getElementById("bn-more");
+  if (more) more.classList.toggle("active", !bottomItems().main.some((x) => x.id === page));
+  const title = document.getElementById("appbar-title");
+  if (title) title.textContent = PAGES.find((p) => p.id === page)?.label || "";
+  window.scrollTo(0, 0);
   document.getElementById("sidebar")?.classList.remove("open");
   const el = document.getElementById("page");
   const token = ++renderToken;

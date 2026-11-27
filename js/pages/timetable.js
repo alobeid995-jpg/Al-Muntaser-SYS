@@ -5,6 +5,7 @@ import {
 import { downloadSheet } from "../excel.js";
 
 let view = { mode: "section", id: "" };
+let mobileDay = DAYS[Math.min(Math.max(new Date().getDay(), 0), 4)] || DAYS[0];
 
 export async function render(el, args = []) {
   if (args[0]) { view = { mode: "section", id: args[0] }; history.replaceState(null, "", "#/timetable"); }
@@ -50,6 +51,23 @@ export async function render(el, args = []) {
         ${list.map((c) => `<div class="timetable-subject">${esc(subName(c.subjectId))}</div><div class="timetable-teacher">${esc(view.mode === "section" ? tName(c.teacherId) : secName(c.sectionId))}</div><div class="timetable-room">${esc(c.room)}</div>`).join("<hr>")}</td>`;
     }).join("")}</tr>`).join("")}</tbody>`;
 
+  // على الهاتف: عرض يوم واحد كقائمة بدل الجدول العريض
+  if (window.matchMedia("(max-width: 760px)").matches) {
+    const card = el.querySelector("#grid").closest(".card");
+    const drawDay = () => {
+      card.innerHTML = `<div class="day-chips">${DAYS.map((d) => `<button type="button" class="day-chip ${d === mobileDay ? "active" : ""}" data-day="${d}">${d}</button>`).join("")}</div>
+        <div class="day-list">${times.map((p) => {
+          const k = `${mobileDay}|${p.num}`, list = cells[k] || [];
+          return `<div class="period-row ${list.length ? "has" : ""} ${isStaff() && view.mode === "section" ? "clickable" : ""}" data-key="${k}">
+            <div class="period-time"><b>${p.num}</b><small>${p.start}</small></div>
+            <div class="period-body">${list.length ? list.map((c) => `<div class="timetable-subject">${esc(subName(c.subjectId))}</div><div class="timetable-teacher">${esc(view.mode === "section" ? tName(c.teacherId) : secName(c.sectionId))} · ${esc(c.room)}</div>`).join("<hr>") : `<span class="muted">—</span>`}</div></div>`
+            + (p.breakAfter ? `<div class="break-row">☕ استراحة</div>` : "");
+        }).join("")}</div>`;
+      card.querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => { mobileDay = b.dataset.day; drawDay(); }));
+      if (isStaff() && view.mode === "section") card.querySelectorAll(".period-row[data-key]").forEach((r) => (r.onclick = () => slotDialog(el, r.dataset.key, sections, subjects, teachers, tts)));
+    };
+    drawDay();
+  }
   if (isStaff() && view.mode === "section") el.querySelectorAll("td[data-key]").forEach((td) => (td.onclick = () => slotDialog(el, td.dataset.key, sections, subjects, teachers, tts)));
   el.querySelector("#settings-btn")?.addEventListener("click", () => settingsDialog(el));
   el.querySelector("#export-btn").onclick = () => downloadSheet(`الجدول_${todayStr()}.xlsx`, [{ name: "الجدول", rows: [

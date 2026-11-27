@@ -1,5 +1,6 @@
 import { auth, updatePassword, reauthenticateWithCredential, EmailAuthProvider, db, doc, writeBatch, collection, serverTimestamp } from "../firebase.js";
 import { state, esc, ROLES, toast, nowText } from "../core.js";
+import { isStandalone } from "../app.js";
 
 export async function render(el) {
   const p = state.profile;
@@ -15,7 +16,16 @@ export async function render(el) {
           <div class="form-group"><label class="form-label">تأكيد كلمة المرور الجديدة</label><input class="form-control" type="password" name="new2" dir="ltr" minlength="8" required autocomplete="new-password"></div>
           <button class="btn btn-primary" type="submit">💾 حفظ كلمة المرور</button>
         </form></div>
+      <div class="card"><h3 class="card-title">📲 تثبيت التطبيق على الهاتف</h3><div id="install-box"></div></div>
     </div>`;
+  const ib = el.querySelector("#install-box");
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (isStandalone()) ib.innerHTML = `<p>✅ التطبيق مثبّت ويعمل الآن كتطبيق.</p>`;
+  else if (window.__installPrompt) {
+    ib.innerHTML = `<p class="muted">ثبّت المنظومة على الشاشة الرئيسية لتفتحها كتطبيق بدون شريط المتصفح.</p><button class="btn btn-primary btn-block" id="install-btn">📲 تثبيت التطبيق</button>`;
+    ib.querySelector("#install-btn").onclick = async () => { const p = window.__installPrompt; p.prompt(); await p.userChoice; window.__installPrompt = null; render(el); };
+  } else if (ios) ib.innerHTML = `<ol class="install-steps"><li>افتح الموقع من متصفح <b>Safari</b>.</li><li>اضغط زر المشاركة <b>⬆️</b> أسفل الشاشة.</li><li>اختر <b>«إضافة إلى الشاشة الرئيسية»</b> ثم <b>«إضافة»</b>.</li></ol>`;
+  else ib.innerHTML = `<ol class="install-steps"><li>افتح الموقع من متصفح <b>Chrome</b> على الهاتف.</li><li>اضغط النقاط الثلاث <b>⋮</b> أعلى الشاشة.</li><li>اختر <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b>.</li></ol>`;
   el.querySelector("#pw-form").onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
