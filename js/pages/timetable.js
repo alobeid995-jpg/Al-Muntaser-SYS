@@ -6,7 +6,9 @@ import { downloadSheet } from "../excel.js";
 
 let view = { mode: "section", id: "" };
 
-export async function render(el) {
+export async function render(el, args = []) {
+  if (args[0]) { view = { mode: "section", id: args[0] }; history.replaceState(null, "", "#/timetable"); }
+  invalidate("timetables");
   const [sections, subjects, teachers, tts] = await Promise.all([getSections(), getSubjects(), getTeachers(), getTimetables()]);
   if (!view.id) view = isTeacher() && state.profile.teacherId ? { mode: "teacher", id: state.profile.teacherId } : { mode: "section", id: sections[0]?.id || "" };
   const times = periodTimes();

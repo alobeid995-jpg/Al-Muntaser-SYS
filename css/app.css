@@ -106,3 +106,12 @@
   .cert-info { grid-template-columns: 1fr; }
 }
 @media print { .certificate-paper { border-radius: 0; } }
+
+/* لوحة المطوّر */
+.health-ok { background: var(--success-light); color: #065F46; padding: .8rem 1rem; border-radius: var(--radius-sm); font-weight: 600; }
+.editor-row { margin-bottom: .55rem; }
+.editor-input { display: flex; gap: .4rem; align-items: flex-start; }
+.editor-input > :first-child { flex: 1; }
+.json-field { font-family: Consolas, monospace; font-size: .82rem; }
+.err-stack { white-space: pre-wrap; font-size: .75rem; background: #0F172A; color: #E2E8F0; padding: .6rem; border-radius: 6px; max-height: 220px; overflow: auto; text-align: left; }
+details summary { cursor: pointer; }

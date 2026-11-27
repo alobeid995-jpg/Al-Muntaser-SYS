@@ -126,6 +126,12 @@ service cloud.firestore {
       allow update, delete: if isDev();
     }
 
+    // ------------------------------------------------ سجل الأعطال (يكتبه أي مستخدم، يقرؤه المطوّر)
+    match /errors/{id} {
+      allow create: if active() && request.resource.data.uid == request.auth.uid && request.resource.data.resolved == false;
+      allow read, update, delete: if isDev();
+    }
+
     // أي شيء آخر ممنوع
     match /{document=**} {
       allow read, write: if false;

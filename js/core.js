@@ -228,6 +228,26 @@ export function toast(message, type = "success") {
   setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .3s"; setTimeout(() => t.remove(), 300); }, type === "success" ? 3500 : 6000);
 }
 
+// تسجيل أعطال النظام في "سجل الأخطاء" الذي يراه المطوّر
+const reported = new Set();
+export async function reportError(err, context = "") {
+  try {
+    if (!state.user || !state.profile) return;
+    const message = String(err?.code ? `${err.code}: ${err.message}` : err?.message || err).slice(0, 500);
+    const key = context + "|" + message;
+    if (reported.has(key) || reported.size > 25) return;
+    reported.add(key);
+    const batch = writeBatch(db);
+    batch.set(doc(collection(db, "errors")), {
+      at: serverTimestamp(), atText: nowText(), uid: state.user.uid, userName: state.profile.fullName, role: state.profile.role,
+      page: location.hash || "#/", context: String(context).slice(0, 200), message, stack: String(err?.stack || "").slice(0, 1500),
+      browser: navigator.userAgent.slice(0, 200), resolved: false
+    });
+    await batch.commit();
+  } catch (_) { /* لا نريد خطأً داخل تسجيل الخطأ */ }
+}
+const SYSTEM_ERROR = (e) => !!e?.code && !String(e.code).startsWith("auth/");
+
 export function errorText(e) {
   const code = e?.code || "";
   if (code.includes("permission-denied")) return "ليس لديك صلاحية لهذه العملية.";
@@ -265,6 +285,7 @@ export function openModal({ title, body, submitText = "حفظ", onSubmit, wide =
       if (keep !== false) close();
     } catch (err) {
       console.warn(err); toast(errorText(err), "error");
+      if (SYSTEM_ERROR(err)) reportError(err, `حفظ: ${title}`);
     } finally { btn.disabled = false; btn.textContent = old; }
   });
   document.body.appendChild(overlay);

@@ -7,7 +7,7 @@ export async function render(el) {
     <div class="page-header"><div><h2 class="page-title">🔑 حسابي</h2></div></div>
     <div class="grid-2">
       <div class="card"><h3 class="card-title">بيانات الحساب</h3>
-        <p>الاسم: <b>${esc(p.fullName)}</b></p><p>الدور: <b>${ROLES[p.role]}</b></p><p>اسم المستخدم: <code dir="ltr">${esc(p.username)}</code></p></div>
+        <p>الاسم: <b>${esc(p.fullName)}</b></p><p>الدور: <b>${esc(p.roleLabel || ROLES[p.role])}</b></p><p>اسم المستخدم: <code dir="ltr">${esc(p.username)}</code></p></div>
       <div class="card"><h3 class="card-title">تغيير كلمة المرور</h3>
         <form id="pw-form">
           <div class="form-group"><label class="form-label">كلمة المرور الحالية</label><input class="form-control" type="password" name="current" dir="ltr" required autocomplete="current-password"></div>

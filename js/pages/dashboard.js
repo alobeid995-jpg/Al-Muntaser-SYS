@@ -5,7 +5,7 @@ export async function render(el) {
   const p = state.profile;
   el.innerHTML = `
     <div class="page-header"><div><h2 class="page-title">مرحباً، ${esc(p.fullName)}</h2>
-      <p class="page-subtitle">${ROLES[p.role]} — ${SCHOOL.name} — العام الدراسي ${SCHOOL.year}</p></div></div>
+      <p class="page-subtitle">${esc(p.roleLabel || ROLES[p.role])} — ${SCHOOL.name} — العام الدراسي ${SCHOOL.year}</p></div></div>
     <div class="stats-grid" id="stats"><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div></div>
     <div class="grid-2">
       <div class="card"><div class="card-header"><h3 class="card-title">حضور اليوم (${todayStr()})</h3></div><div id="att-today">...</div></div>

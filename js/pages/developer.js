@@ -7,6 +7,9 @@ import { db, doc, getDocs, collection, query, where, writeBatch, serverTimestamp
 import { renderAudit } from "../audit-view.js";
 import { createAccount, resetPassword, setAccountActive } from "../accounts.js";
 import { downloadSheet } from "../excel.js";
+import { scanData } from "../health.js";
+import { openDocEditor, openSlotFix, renderBrowser } from "../editor.js";
+import { updateDoc, deleteDoc, orderBy, limit } from "../firebase.js";
 
 const COL_LABEL = { students: "طالب", teachers: "معلم", employees: "موظف" };
 
@@ -14,8 +17,11 @@ export async function render(el) {
   if (!isDev()) { el.innerHTML = ""; return; }
   el.innerHTML = `
     <div class="page-header"><div><h2 class="page-title">🛠️ لوحة المطوّر</h2><p class="page-subtitle">صلاحيات كاملة: الموافقة على الحذف، التراجع عن أي عملية، الحسابات، والبيانات</p></div></div>
+    <div class="card"><div class="card-header"><h3 class="card-title">🩺 فحص البيانات: الأخطاء والتعارضات</h3><button class="btn btn-sm btn-primary" id="scan-btn">🔄 إعادة الفحص</button></div><div id="health"></div></div>
+    <div class="card"><div class="card-header"><h3 class="card-title">🐞 سجل الأعطال</h3><span class="muted">أي عطل يواجه أي مستخدم يُسجَّل هنا تلقائياً</span></div><div id="errors"></div></div>
     <div class="card"><div class="card-header"><h3 class="card-title">🗑️ محذوفات بانتظار موافقتك</h3></div><div id="pending"></div></div>
     <div class="card"><div class="card-header"><h3 class="card-title">↩️ سجل العمليات والتراجع</h3></div><div id="audit"></div></div>
+    <div class="card"><div class="card-header"><h3 class="card-title">✏️ محرر البيانات (تعديل أي سجل)</h3></div><div id="browser"></div></div>
     <div class="card"><div class="card-header"><h3 class="card-title">👥 حسابات الدخول</h3><button class="btn btn-sm btn-secondary" id="add-principal">➕ حساب مدير المدرسة / مطوّر</button></div><div id="accounts"></div></div>
     <div class="card"><div class="card-header"><h3 class="card-title">💾 البيانات</h3></div>
       <div class="actions-row">
@@ -24,13 +30,70 @@ export async function render(el) {
         <button class="btn btn-outline" id="import-json">⬆️ استيراد البيانات الأولية / استعادة نسخة</button>
       </div>
       <p class="muted">النسخة الاحتياطية تحفظ كل البيانات في ملف على جهازك. يُنصح بأخذ نسخة كل أسبوع.</p></div>`;
+  drawHealth(el);
+  drawErrors(el);
   drawPending(el);
   renderAudit(el.querySelector("#audit"));
+  renderBrowser(el.querySelector("#browser"));
+  el.querySelector("#scan-btn").onclick = () => drawHealth(el);
   drawAccounts(el);
   el.querySelector("#add-principal").onclick = () => principalDialog(el);
   el.querySelector("#backup-json").onclick = backupJson;
   el.querySelector("#backup-xlsx").onclick = backupXlsx;
   el.querySelector("#import-json").onclick = () => importDialog(el);
+}
+
+// ---------------------------------------------------------------- فحص البيانات
+async function drawHealth(el) {
+  const box = el.querySelector("#health");
+  box.innerHTML = `<div class="skeleton skeleton-text"></div><p class="muted">⏳ جاري فحص كل البيانات...</p>`;
+  try {
+    const issues = await scanData();
+    const errs = issues.filter((i) => i.level === "error"), warns = issues.filter((i) => i.level === "warn");
+    if (!issues.length) { box.innerHTML = `<div class="health-ok">✅ لا توجد أي أخطاء أو تعارضات في البيانات.</div>`; return; }
+    const cats = [...new Set(issues.map((i) => i.cat))];
+    box.innerHTML = `
+      <div class="import-summary"><span class="badge badge-danger">أخطاء: ${errs.length}</span><span class="badge badge-warning">تنبيهات: ${warns.length}</span></div>
+      <div class="filters"><select class="form-select" id="h-cat"><option value="">كل الأقسام</option>${cats.map((c) => `<option>${esc(c)}</option>`).join("")}</select>
+        <select class="form-select" id="h-level"><option value="">الأخطاء والتنبيهات</option><option value="error">الأخطاء فقط</option><option value="warn">التنبيهات فقط</option></select></div>
+      <div class="table-responsive" style="max-height:480px"><table class="table"><tbody id="h-body"></tbody></table></div>`;
+    const draw = () => {
+      const c = box.querySelector("#h-cat").value, l = box.querySelector("#h-level").value;
+      const list = issues.map((x, i) => ({ ...x, i })).filter((x) => (!c || x.cat === c) && (!l || x.level === l))
+        .sort((a, b) => (a.level === b.level ? 0 : a.level === "error" ? -1 : 1));
+      box.querySelector("#h-body").innerHTML = list.map((x) => `<tr class="${x.level === "error" ? "row-error" : "row-warn"}">
+        <td>${x.level === "error" ? "❌" : "⚠️"}</td><td><span class="badge badge-secondary">${esc(x.cat)}</span></td><td>${esc(x.text)}</td>
+        <td>${x.fix ? `<button class="btn btn-sm btn-secondary" data-fix="${x.i}">🔧 إصلاح</button>` : ""}</td></tr>`).join("");
+      box.querySelectorAll("[data-fix]").forEach((b) => (b.onclick = () => {
+        const f = issues[b.dataset.fix].fix, done = () => drawHealth(el);
+        if (f.kind === "slot") openSlotFix(f.sectionId, f.key, done); else openDocEditor(f.path, done);
+      }));
+    };
+    box.querySelector("#h-cat").onchange = draw; box.querySelector("#h-level").onchange = draw;
+    draw();
+  } catch (e) { box.innerHTML = `<div class="alert-error">⚠️ ${esc(errorText(e))}</div>`; }
+}
+
+// ---------------------------------------------------------------- سجل الأعطال
+async function drawErrors(el) {
+  const box = el.querySelector("#errors");
+  try {
+    const snap = await getDocs(query(collection(db, "errors"), orderBy("at", "desc"), limit(100)));
+    const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const open = rows.filter((r) => !r.resolved);
+    if (!rows.length) { box.innerHTML = `<div class="health-ok">✅ لم يُسجَّل أي عطل.</div>`; return; }
+    box.innerHTML = `<p class="muted">مفتوحة: <b>${open.length}</b> — المجموع: ${rows.length}</p>
+      <div class="table-responsive" style="max-height:420px"><table class="table"><thead><tr><th>الوقت</th><th>المستخدم</th><th>المكان</th><th>الخطأ</th><th></th></tr></thead><tbody>
+      ${rows.map((r) => `<tr class="${r.resolved ? "row-undone" : "row-error"}"><td class="nowrap">${esc(r.atText)}</td><td>${esc(r.userName)}<br><small class="muted">${ROLES[r.role] || ""}</small></td>
+        <td>${esc(r.context)}<br><small class="muted" dir="ltr">${esc(r.page)}</small></td>
+        <td><details><summary>${esc(r.message.slice(0, 120))}</summary><pre class="err-stack" dir="ltr">${esc(r.message)}
+${esc(r.stack)}
+${esc(r.browser)}</pre></details></td>
+        <td class="nowrap">${r.resolved ? `<small class="muted">تم الحل</small>` : `<button class="btn btn-sm btn-secondary" data-res="${r.id}">✅ تم الحل</button>`}
+          <button class="btn btn-sm btn-outline" data-rm="${r.id}" title="حذف">🗑️</button></td></tr>`).join("")}</tbody></table></div>`;
+    box.querySelectorAll("[data-res]").forEach((b) => (b.onclick = async () => { await updateDoc(doc(db, "errors", b.dataset.res), { resolved: true, resolvedAt: nowText() }); drawErrors(el); }));
+    box.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => { await deleteDoc(doc(db, "errors", b.dataset.rm)); drawErrors(el); }));
+  } catch (e) { box.innerHTML = `<div class="alert-error">⚠️ ${esc(errorText(e))}</div>`; }
 }
 
 // ---------------------------------------------------------------- المحذوفات
@@ -94,7 +157,7 @@ async function drawAccounts(el) {
     const users = snap.docs.map((d) => ({ uid: d.id, ...d.data() })).filter((u) => u.active || !u.replacedBy)
       .sort((a, b) => Object.keys(ROLES).indexOf(a.role) - Object.keys(ROLES).indexOf(b.role) || String(a.fullName).localeCompare(b.fullName, "ar"));
     box.innerHTML = `<div class="table-responsive" style="max-height:420px"><table class="table"><thead><tr><th>الاسم</th><th>الدور</th><th>اسم المستخدم</th><th>الحالة</th><th></th></tr></thead><tbody>
-      ${users.map((u) => `<tr><td>${esc(u.fullName)}</td><td>${ROLES[u.role] || u.role}</td><td dir="ltr"><code>${esc(u.username)}</code></td>
+      ${users.map((u) => `<tr><td>${esc(u.fullName)}</td><td>${esc(u.roleLabel || ROLES[u.role] || u.role)}</td><td dir="ltr"><code>${esc(u.username)}</code></td>
         <td>${u.active ? `<span class="badge badge-success">مفعّل</span>` : `<span class="badge badge-danger">موقوف</span>`}</td>
         <td class="nowrap">${u.uid === state.user.uid ? `<small class="muted">حسابك</small>` : `<button class="btn btn-sm btn-outline" data-reset="${esc(u.username)}">🔁 كلمة مرور</button>
           <button class="btn btn-sm ${u.active ? "btn-danger" : "btn-secondary"}" data-toggle="${esc(u.username)}" data-active="${u.active ? 1 : 0}">${u.active ? "إيقاف" : "تفعيل"}</button>`}</td></tr>`).join("")}
@@ -162,14 +225,19 @@ function importDialog(el) {
       <div class="alert-warn">⚠️ السجلات الموجودة بنفس الرقم ستُستبدل بما في الملف. خذ نسخة احتياطية أولاً إن كان النظام يحتوي بيانات.</div>
       <input type="file" class="form-control" name="file" accept=".json" required>
       <label class="check-line"><input type="checkbox" name="accounts" checked> إنشاء حسابات دخول للمعلمين والموظفين ومدير المدرسة (بكلمات مرور جديدة)</label>
+      <div class="form-group"><label class="form-label">الرقم الوزاري لمدير المدرسة (يصبح اسم المستخدم الخاص به)</label>
+        <input class="form-control" name="principalId" dir="ltr" inputmode="numeric" placeholder="مثال: 123456"></div>
+      <p class="muted">اسم المستخدم لكل معلم وموظف = <b>رقمه الوزاري</b>. من ليس له رقم وزاري (مثل «إضافي» أو «جديد») يكون اسم المستخدم <b>رقمه الوطني</b>.</p>
       <div id="imp-progress" class="muted"></div>`,
     onSubmit: async (f) => {
       const file = f.get("file");
+      const principalId = String(f.get("principalId") || "").replace(/\s/g, "");
+      if (f.get("accounts") && !/^\d{3,}$/.test(principalId)) throw new Error("اكتب الرقم الوزاري لمدير المدرسة (أرقام فقط).");
       const data = JSON.parse(await file.text());
       const log = (t) => (m.querySelector("#imp-progress").innerHTML += `<div>${esc(t)}</div>`);
       await runImport(data, log);
       if (f.get("accounts") && data.version === 1) {
-        const creds = await createImportedAccounts(data, log);
+        const creds = await createImportedAccounts(principalId, log);
         if (creds.length) showCredentials(`تم إنشاء ${creds.length} حساب دخول`, creds);
       }
       invalidate(); toast("تم الاستيراد بنجاح."); render(el);
@@ -212,16 +280,35 @@ async function runImport(data, log) {
   await b.commit();
 }
 
-async function createImportedAccounts(data, log) {
+// اسم المستخدم = الرقم الوزاري، وإن لم يوجد رقم وزاري صحيح فالرقم الوطني
+export const isAssistantPrincipal = (e) => /مدير/.test(String(e.title || ""));
+export function staffUsername(p) {
+  const clean = (v) => String(v || "").replace(/\s/g, "").replace(/\.0+$/, "");
+  const m = clean(p.ministryId), n = clean(p.nationalId);
+  return /^\d{3,}$/.test(m) ? m : /^\d{3,}$/.test(n) ? n : (p.legacyUsername || "");
+}
+
+async function createImportedAccounts(principalId, log) {
   invalidate();
   const creds = [];
   const tryCreate = async (person, username, role) => {
     try { creds.push(await createAccount(person, username, role)); }
     catch (e) { log(`✗ ${person.name} (${username}): ${e.message}`); }
   };
-  if (data.principalUsername) await tryCreate({ kind: "principal", name: "نور الدين العمري" }, data.principalUsername, "principal");
-  for (const t of await getTeachers()) if (t.legacyUsername && !t.username) await tryCreate({ kind: "teacher", id: t.id, name: t.name }, t.legacyUsername);
-  for (const e of await getEmployees()) if (e.legacyUsername && !e.username) await tryCreate({ kind: "employee", id: e.id, name: e.name }, e.legacyUsername);
+  await tryCreate({ kind: "principal", name: "نور الدين العمري" }, principalId, "principal");
+  // من عليه تكليفات أولاً، حتى يأخذ الحساب السجلُّ الصحيح عند تكرار الشخص بنفس الرقم
+  const assignments = await getAssignments();
+  const load = (id) => assignments.filter((a) => a.teacherId === id).length;
+  const teachers = (await getTeachers()).filter((t) => !t.username).sort((a, b) => load(b.id) - load(a.id));
+  const seen = new Set([principalId]);
+  const skip = (u, name) => { if (seen.has(u)) { log(`• ${name}: نفس الرقم (${u}) مستخدم لسجل آخر لنفس الشخص — حساب واحد يكفي`); return true; } seen.add(u); return false; };
+  for (const t of teachers) { const u = staffUsername(t); if (u && !skip(u, t.name)) await tryCreate({ kind: "teacher", id: t.id, name: t.name }, u); }
+  for (const e of (await getEmployees()).filter((e) => !e.username)) {
+    const u = staffUsername(e); if (!u || skip(u, e.name)) continue;
+    // المدير المساعد يأخذ صلاحيات مدير المدرسة نفسها
+    if (isAssistantPrincipal(e)) await tryCreate({ kind: "employee", id: e.id, name: e.name, roleLabel: "المدير المساعد" }, u, "principal");
+    else await tryCreate({ kind: "employee", id: e.id, name: e.name }, u);
+  }
   log(`✓ الحسابات: ${creds.length}`);
   return creds;
 }

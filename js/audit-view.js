@@ -10,7 +10,7 @@ const ACTION_LABELS = {
   DELETE_SCHEDULE: "حذف حصة", SAVE_ATTENDANCE: "رصد حضور", SAVE_GRADES: "رصد علامات", LOCK_TERM: "إقفال الفصل", UNLOCK_TERM: "فتح الفصل",
   UPDATE_TIMINGS: "مواعيد الحصص", CREATE_ACCOUNT: "إنشاء حساب", RESET_PASSWORD: "إعادة كلمة مرور", DISABLE_ACCOUNT: "إيقاف حساب",
   ENABLE_ACCOUNT: "تفعيل حساب", APPROVE_DELETE: "حذف نهائي", REJECT_DELETE: "إرجاع محذوف", UNDO: "تراجع", IMPORT_DATA: "استيراد بيانات",
-  CREATE_SUBJECT: "إضافة مادة", CREATE_SECTION: "إضافة شعبة", UPDATE_SECTION: "تعديل شعبة"
+  CREATE_SUBJECT: "إضافة مادة", CREATE_SECTION: "إضافة شعبة", UPDATE_SECTION: "تعديل شعبة", DEV_EDIT: "تعديل مباشر", DEV_DELETE: "حذف مباشر"
 };
 const NOT_UNDOABLE = new Set(["CREATE_ACCOUNT", "RESET_PASSWORD", "UNDO", "IMPORT_DATA", "CHANGE_PASSWORD"]);
 

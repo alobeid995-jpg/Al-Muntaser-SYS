@@ -6,6 +6,7 @@ import {
 import { db, doc, getDoc } from "../firebase.js";
 import { createAccount, resetPassword, setAccountActive, validUsername } from "../accounts.js";
 import { downloadSheet } from "../excel.js";
+import { staffUsername, isAssistantPrincipal } from "./developer.js";
 
 let tab = "teachers";
 
@@ -80,7 +81,7 @@ function editPerson(el, col, p) {
       <div class="form-group"><label class="form-label">الهاتف</label><input class="form-control" name="phone" dir="ltr" value="${esc(p.phone)}"></div>
       <div class="form-group"><label class="form-label">الرقم الوزاري</label><input class="form-control" name="ministryId" dir="ltr" value="${esc(p.ministryId)}"></div>
       <div class="form-group"><label class="form-label">الرقم الوطني</label><input class="form-control" name="nationalId" dir="ltr" value="${esc(p.nationalId)}"></div>
-      ${isNew ? `<div class="form-group"><label class="form-label">اسم مستخدم للدخول (اختياري، إنجليزي)</label><input class="form-control" name="username" dir="ltr" placeholder="مثال: ahmad.ali"></div>` : ""}
+      ${isNew ? `<label class="check-line"><input type="checkbox" name="makeAccount" checked> إنشاء حساب دخول (اسم المستخدم = الرقم الوزاري، أو الرقم الوطني إن لم يوجد)</label>` : ""}
     </div>`,
     onSubmit: async (f) => {
       const data = { name: String(f.get("name")).trim(), phone: String(f.get("phone") || "").trim(), ministryId: String(f.get("ministryId") || "").trim(), nationalId: String(f.get("nationalId") || "").trim() };
@@ -88,14 +89,15 @@ function editPerson(el, col, p) {
       else data.title = String(f.get("title")).trim();
       const label = teacher ? "المعلم" : "الموظف";
       if (isNew) {
-        const username = String(f.get("username") || "").trim().toLowerCase();
-        if (username && !validUsername(username)) throw new Error("اسم المستخدم يجب أن يكون بالإنجليزية (أحرف صغيرة وأرقام و . _ -).");
+        const username = f.get("makeAccount") ? staffUsername(data) : "";
+        if (f.get("makeAccount") && !validUsername(username)) throw new Error("لإنشاء حساب دخول اكتب الرقم الوزاري أو الرقم الوطني (أرقام فقط).");
         const id = newId(teacher ? "t" : "e");
         await commitChange({ action: teacher ? "CREATE_TEACHER" : "CREATE_EMPLOYEE", entity: col, summary: `إضافة ${label} ${data.name}`,
           writes: [{ path: `${col}/${id}`, before: null, data: { ...data, status: "نشط", deleted: false, createdAt: nowText() } }] });
         invalidate(col);
         if (username) {
-          const cred = await createAccount({ kind: teacher ? "teacher" : "employee", id, name: data.name }, username);
+          const vp = !teacher && isAssistantPrincipal(data);
+          const cred = await createAccount({ kind: teacher ? "teacher" : "employee", id, name: data.name, roleLabel: vp ? "المدير المساعد" : undefined }, username, vp ? "principal" : null);
           showCredentials("تم إنشاء حساب الدخول", [cred]);
         }
       } else {
@@ -126,10 +128,14 @@ async function accountDialog(el, col, p) {
   if (!p.username) {
     openModal({
       title: `إنشاء حساب دخول: ${p.name}`,
-      body: `<div class="form-group"><label class="form-label">اسم المستخدم (إنجليزي: أحرف صغيرة وأرقام و . _ -)</label><input class="form-control" name="username" dir="ltr" required></div>
-        <p class="muted">ستُولَّد كلمة مرور عشوائية قوية وتظهر لك مرة واحدة.</p>`,
+      body: `<div class="form-group"><label class="form-label">اسم المستخدم</label><input class="form-control" name="username" dir="ltr" required value="${esc(staffUsername(p))}"></div>
+        <p class="muted">الافتراضي هو الرقم الوزاري. ستُولَّد كلمة مرور عشوائية قوية وتظهر لك مرة واحدة.</p>`,
       submitText: "إنشاء الحساب",
-      onSubmit: async (f) => { const cred = await createAccount({ kind, id: p.id, name: p.name }, String(f.get("username"))); invalidate(col); draw(el); showCredentials("تم إنشاء الحساب", [cred]); }
+      onSubmit: async (f) => {
+        const vp = kind === "employee" && isAssistantPrincipal(p);
+        const cred = await createAccount({ kind, id: p.id, name: p.name, roleLabel: vp ? "المدير المساعد" : undefined }, String(f.get("username")), vp ? "principal" : null);
+        invalidate(col); draw(el); showCredentials("تم إنشاء الحساب", [cred]);
+      }
     });
     return;
   }

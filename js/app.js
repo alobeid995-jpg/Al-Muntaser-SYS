@@ -4,7 +4,10 @@ import {
   createUserWithEmailAndPassword, setPersistence, browserSessionPersistence, browserLocalPersistence,
   doc, getDoc, setDoc, writeBatch, serverTimestamp
 } from "./firebase.js";
-import { state, esc, ROLES, SCHOOL, isDev, canManage, isStaff, toast, errorText, loadSettings, nowText, invalidate } from "./core.js";
+import { state, esc, ROLES, SCHOOL, isDev, canManage, isStaff, toast, errorText, loadSettings, nowText, invalidate, reportError } from "./core.js";
+
+window.addEventListener("error", (e) => reportError(e.error || e.message, "خطأ في الصفحة"));
+window.addEventListener("unhandledrejection", (e) => reportError(e.reason, "عملية لم تكتمل"));
 
 const root = document.getElementById("root");
 
@@ -131,7 +134,7 @@ function renderShell() {
         <div class="top-bar-left">
           <div class="user-profile-badge">
             <div class="user-avatar">${esc((p.fullName || "?").trim().charAt(0))}</div>
-            <div class="user-info"><div class="user-name">${esc(p.fullName)}</div><div class="user-role">${ROLES[p.role] || ""}</div></div>
+            <div class="user-info"><div class="user-name">${esc(p.fullName)}</div><div class="user-role">${esc(p.roleLabel || ROLES[p.role] || "")}</div></div>
           </div>
           <button class="btn btn-sm logout-btn" id="logout-btn">🚪 خروج</button>
         </div>
@@ -180,6 +183,7 @@ async function route() {
   } catch (err) {
     console.error(err);
     if (token === renderToken) el.innerHTML = `<div class="alert-error"><span>⚠️</span><span>تعذر تحميل الصفحة: ${esc(errorText(err))}</span></div>`;
+    reportError(err, `تحميل صفحة ${page}`);
   }
 }
 window.addEventListener("hashchange", route);

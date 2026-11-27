@@ -27,6 +27,7 @@ export async function createAccount(person, username, roleOverride = null) {
 
   const role = roleOverride || (person.kind === "teacher" ? "teacher" : person.kind === "principal" ? "principal" : "admin_staff");
   const profile = { username, fullName: person.name, role, active: true, createdAt: nowText() };
+  if (person.roleLabel) profile.roleLabel = person.roleLabel;
   if (person.kind === "teacher") {
     const mine = (await getAssignments()).filter((a) => a.teacherId === person.id);
     profile.teacherId = person.id;
