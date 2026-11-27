@@ -225,14 +225,14 @@ function importDialog(el) {
       <div class="alert-warn">⚠️ السجلات الموجودة بنفس الرقم ستُستبدل بما في الملف. خذ نسخة احتياطية أولاً إن كان النظام يحتوي بيانات.</div>
       <input type="file" class="form-control" name="file" accept=".json" required>
       <label class="check-line"><input type="checkbox" name="accounts" checked> إنشاء حسابات دخول للمعلمين والموظفين ومدير المدرسة (بكلمات مرور جديدة)</label>
-      <div class="form-group"><label class="form-label">الرقم الوزاري لمدير المدرسة (يصبح اسم المستخدم الخاص به)</label>
-        <input class="form-control" name="principalId" dir="ltr" inputmode="numeric" placeholder="مثال: 123456"></div>
+      <div class="form-group"><label class="form-label">الرقم الوزاري لمدير المدرسة (اختياري — اتركه فارغاً إن لم يكن متوفراً)</label>
+        <input class="form-control" name="principalId" dir="ltr" inputmode="numeric" placeholder="يمكن إضافته لاحقاً من صفحة الكادر"></div>
       <p class="muted">اسم المستخدم لكل معلم وموظف = <b>رقمه الوزاري</b>. من ليس له رقم وزاري (مثل «إضافي» أو «جديد») يكون اسم المستخدم <b>رقمه الوطني</b>.</p>
       <div id="imp-progress" class="muted"></div>`,
     onSubmit: async (f) => {
       const file = f.get("file");
       const principalId = String(f.get("principalId") || "").replace(/\s/g, "");
-      if (f.get("accounts") && !/^\d{3,}$/.test(principalId)) throw new Error("اكتب الرقم الوزاري لمدير المدرسة (أرقام فقط).");
+      if (principalId && !/^\d{3,}$/.test(principalId)) throw new Error("الرقم الوزاري لمدير المدرسة يجب أن يكون أرقاماً فقط (أو اتركه فارغاً).");
       const data = JSON.parse(await file.text());
       const log = (t) => (m.querySelector("#imp-progress").innerHTML += `<div>${esc(t)}</div>`);
       await runImport(data, log);
@@ -273,6 +273,8 @@ async function runImport(data, log) {
     await writeAll(Object.entries(tts).map(([k, v]) => [`timetables/${k}`, v]), log, "جداول الشعب");
     await writeAll(data.grades.map((g) => { const [sectionId, subjectId] = g.id.split("__"); return [`grades/${g.id}`, { sectionId, subjectId, scores: g.scores }]; }), log, "كشوف العلامات");
     await writeAll(data.attendance.map((a) => [`attendance/${a.id}`, strip(a)]), log, "سجلات الحضور");
+    // مدير المدرسة كسجل موظف (رقمه الوزاري يضاف لاحقاً من صفحة الكادر)
+    await writeAll([["employees/e_principal", { name: "نور الدين العمري", title: "مدير المدرسة", phone: "", ministryId: "", nationalId: "", status: "نشط", deleted: false, createdAt: nowText() }]], log, "سجل مدير المدرسة");
   } else throw new Error("الملف غير معروف.");
   const b = writeBatch(db);
   b.set(doc(collection(db, "audit")), { at: serverTimestamp(), atText: nowText(), uid: state.user.uid, userName: state.profile.fullName, role: state.profile.role,
@@ -295,18 +297,23 @@ async function createImportedAccounts(principalId, log) {
     try { creds.push(await createAccount(person, username, role)); }
     catch (e) { log(`✗ ${person.name} (${username}): ${e.message}`); }
   };
-  await tryCreate({ kind: "principal", name: "نور الدين العمري" }, principalId, "principal");
+  if (principalId) {
+    const ref = doc(db, "employees", "e_principal");
+    const b = writeBatch(db); b.set(ref, { name: "نور الدين العمري", title: "مدير المدرسة", phone: "", ministryId: principalId, nationalId: "", status: "نشط", deleted: false }, { merge: true }); await b.commit();
+    invalidate("employees");
+    await tryCreate({ kind: "employee", id: "e_principal", name: "نور الدين العمري", roleLabel: "مدير المدرسة" }, principalId, "principal");
+  } else log("• مدير المدرسة: بدون رقم وزاري — أضِفه لاحقاً من «الكادر» ثم أنشئ له حساب الدخول (🔑)");
   // من عليه تكليفات أولاً، حتى يأخذ الحساب السجلُّ الصحيح عند تكرار الشخص بنفس الرقم
   const assignments = await getAssignments();
   const load = (id) => assignments.filter((a) => a.teacherId === id).length;
   const teachers = (await getTeachers()).filter((t) => !t.username).sort((a, b) => load(b.id) - load(a.id));
-  const seen = new Set([principalId]);
+  const seen = new Set(principalId ? [principalId] : []);
   const skip = (u, name) => { if (seen.has(u)) { log(`• ${name}: نفس الرقم (${u}) مستخدم لسجل آخر لنفس الشخص — حساب واحد يكفي`); return true; } seen.add(u); return false; };
   for (const t of teachers) { const u = staffUsername(t); if (u && !skip(u, t.name)) await tryCreate({ kind: "teacher", id: t.id, name: t.name }, u); }
-  for (const e of (await getEmployees()).filter((e) => !e.username)) {
+  for (const e of (await getEmployees()).filter((e) => !e.username && e.id !== "e_principal")) {
     const u = staffUsername(e); if (!u || skip(u, e.name)) continue;
     // المدير المساعد يأخذ صلاحيات مدير المدرسة نفسها
-    if (isAssistantPrincipal(e)) await tryCreate({ kind: "employee", id: e.id, name: e.name, roleLabel: "المدير المساعد" }, u, "principal");
+    if (isAssistantPrincipal(e)) await tryCreate({ kind: "employee", id: e.id, name: e.name, roleLabel: e.title }, u, "principal");
     else await tryCreate({ kind: "employee", id: e.id, name: e.name }, u);
   }
   log(`✓ الحسابات: ${creds.length}`);

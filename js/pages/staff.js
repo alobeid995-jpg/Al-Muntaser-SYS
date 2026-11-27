@@ -97,7 +97,7 @@ function editPerson(el, col, p) {
         invalidate(col);
         if (username) {
           const vp = !teacher && isAssistantPrincipal(data);
-          const cred = await createAccount({ kind: teacher ? "teacher" : "employee", id, name: data.name, roleLabel: vp ? "المدير المساعد" : undefined }, username, vp ? "principal" : null);
+          const cred = await createAccount({ kind: teacher ? "teacher" : "employee", id, name: data.name, roleLabel: vp ? data.title : undefined }, username, vp ? "principal" : null);
           showCredentials("تم إنشاء حساب الدخول", [cred]);
         }
       } else {
@@ -129,11 +129,12 @@ async function accountDialog(el, col, p) {
     openModal({
       title: `إنشاء حساب دخول: ${p.name}`,
       body: `<div class="form-group"><label class="form-label">اسم المستخدم</label><input class="form-control" name="username" dir="ltr" required value="${esc(staffUsername(p))}"></div>
-        <p class="muted">الافتراضي هو الرقم الوزاري. ستُولَّد كلمة مرور عشوائية قوية وتظهر لك مرة واحدة.</p>`,
+        <p class="muted">الافتراضي هو الرقم الوزاري. ستُولَّد كلمة مرور عشوائية قوية وتظهر لك مرة واحدة.</p>
+        ${kind === "employee" && isAssistantPrincipal(p) ? `<div class="alert-warn">هذا الحساب سيأخذ صلاحيات مدير المدرسة كاملة (${esc(p.title)}).</div>` : ""}`,
       submitText: "إنشاء الحساب",
       onSubmit: async (f) => {
         const vp = kind === "employee" && isAssistantPrincipal(p);
-        const cred = await createAccount({ kind, id: p.id, name: p.name, roleLabel: vp ? "المدير المساعد" : undefined }, String(f.get("username")), vp ? "principal" : null);
+        const cred = await createAccount({ kind, id: p.id, name: p.name, roleLabel: vp ? p.title : undefined }, String(f.get("username")), vp ? "principal" : null);
         invalidate(col); draw(el); showCredentials("تم إنشاء الحساب", [cred]);
       }
     });

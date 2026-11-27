@@ -68,7 +68,8 @@ export async function scanData() {
     if (!sec[s.sectionId]) add("error", "الطلاب", `الطالب ${s.name || s.id} في شعبة غير موجودة`, fix);
     if (!String(s.name || "").trim()) add("error", "الطلاب", `طالب بدون اسم (${s.id})`, fix);
     if (s.nationalId) (byNid[s.nationalId] = byNid[s.nationalId] || []).push(s);
-    else add("warn", "الطلاب", `الطالب ${s.name} بدون رقم وطني`, fix);
+    else add("error", "بيانات ناقصة", `الطالب ${s.name} (${sec[s.sectionId]?.name || ""}) بدون رقم وطني`, fix);
+    if (!String(s.guardianPhone || "").trim()) add("warn", "بيانات ناقصة", `الطالب ${s.name} (${sec[s.sectionId]?.name || ""}) بدون هاتف ولي أمر`, fix);
     if (s.nationalId && !/^\d{10}$/.test(s.nationalId)) add("warn", "الطلاب", `الرقم الوطني للطالب ${s.name} ليس 10 أرقام (${s.nationalId})`, fix);
     if (s.guardianPhone && !/^07\d{8}$/.test(s.guardianPhone)) add("warn", "الطلاب", `رقم هاتف ولي أمر ${s.name} غير صحيح (${s.guardianPhone})`, fix);
     if (sec[s.sectionId] && s.grade && s.grade !== sec[s.sectionId].grade) add("warn", "الطلاب", `صف الطالب ${s.name} لا يطابق صف شعبته`, fix);
@@ -82,11 +83,18 @@ export async function scanData() {
     const m = String(p.ministryId || "").trim();
     if (/^\d+$/.test(m)) (byMin[m] = byMin[m] || []).push(p);
   }
+  for (const p of [...teachers.filter((t) => !t.deleted).map((t) => ({ ...t, col: "teachers", kind: "المعلم" })), ...employees.filter((e) => !e.deleted).map((e) => ({ ...e, col: "employees", kind: "الموظف" }))]) {
+    const fix = { kind: "doc", path: `${p.col}/${p.id}` }, who = `${p.kind} ${p.name}${p.title ? ` (${p.title})` : ""}`;
+    const m = String(p.ministryId || "").trim(), n = String(p.nationalId || "").trim();
+    if (!/^\d+$/.test(m)) add("error", "بيانات ناقصة", `${who}: لا يوجد رقم وزاري${m ? ` (مكتوب «${m}»)` : ""}`, fix);
+    if (!/^\d+$/.test(n)) add("error", "بيانات ناقصة", `${who}: لا يوجد رقم وطني`, fix);
+    if (!String(p.phone || "").trim()) add("warn", "بيانات ناقصة", `${who}: لا يوجد رقم هاتف`, fix);
+    if (!p.username) add("error", "بيانات ناقصة", `${who}: ليس له حساب دخول — من صفحة «الكادر» اضغط 🔑`, fix);
+  }
   for (const [m, list] of Object.entries(byMin)) if (list.length > 1)
     add("warn", "الكادر", `الرقم الوزاري ${m} مكرر: ${list.map((p) => `${p.name} (${p.col === "teachers" ? "معلم" : "موظف"})`).join("، ")} — قد يكون نفس الشخص مسجلاً مرتين`, { kind: "doc", path: `${list[1].col}/${list[1].id}` });
   for (const t of teachers.filter((t) => !t.deleted)) {
     if (!assignments.some((a) => a.teacherId === t.id)) add("warn", "الكادر", `المعلم ${t.name} ليس لديه أي تكليف`, { kind: "doc", path: `teachers/${t.id}` });
-    if (!t.username) add("warn", "الكادر", `المعلم ${t.name} ليس لديه حساب دخول`, { kind: "doc", path: `teachers/${t.id}` });
   }
 
   // ---------------- العلامات
